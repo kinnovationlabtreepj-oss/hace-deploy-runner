@@ -1,0 +1,208 @@
+name: Reviewed Supabase deployment
+on:
+  workflow_call:
+    inputs:
+      slot:
+        type: string
+        required: true
+    secrets:
+      source_read:
+        required: true
+      supabase_read:
+        required: true
+      supabase_write:
+        required: false
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  AP_MODE: local
+  AP_PRIVATE: ${{ github.event.repository.private }}
+  AP_ENVIRONMENT: ${{ github.event.inputs.environment }}
+  AP_SLOT: ${{ inputs.slot }}
+  AP_SETTINGS: ${{ github.workspace }}/caller/aplus-target.json
+  RUNNER: ${{ github.workspace }}/executor/runner
+  DENO_NO_UPDATE_CHECK: '1'
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      plan: ${{ steps.source.outputs.plan }}
+      stamp: ${{ steps.source.outputs.stamp }}
+      attempted: ${{ steps.deploy.outputs.attempted }}
+      deployed_stamp: ${{ steps.deploy.outputs.deployed_stamp }}
+    steps:
+      - name: Check out the approved caller revision
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          path: caller
+          persist-credentials: false
+      - name: Check out the reusable workflow revision
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: executor
+          persist-credentials: false
+      - name: Verify the revisions and complete runner package
+        env:
+          AP_WORKFLOW_REPO: ${{ job.workflow_repository }}
+          AP_WORKFLOW_PATH: ${{ job.workflow_file_path }}
+          AP_WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          [[ "$(git -C caller rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$AP_WORKFLOW_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$(git -C executor rev-parse HEAD)" == "$AP_WORKFLOW_SHA" ]]
+          [[ "$AP_WORKFLOW_REPO" =~ ^[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}$ ]]
+          [[ "$AP_WORKFLOW_PATH" == ".github/workflows/aplus.yml" ]]
+          printf "AP_WORKFLOW_REPO=%s\nAP_WORKFLOW_PATH=%s\nAP_WORKFLOW_SHA=%s\n" "$AP_WORKFLOW_REPO" "$AP_WORKFLOW_PATH" "$AP_WORKFLOW_SHA" >> "$GITHUB_ENV"
+          [[ -f "$AP_SETTINGS" && ! -L "$AP_SETTINGS" && ! -L "$RUNNER" ]]
+          [[ "$(stat -c %s "$AP_SETTINGS")" -le 8192 ]]
+          expected=$(jq -er '.runner_sha256 | select(test("^[0-9a-f]{64}$"))' "$AP_SETTINGS")
+          cd "$RUNNER"
+          [[ -z "$(find -P . ! -type d ! -type f -print -quit)" ]]
+          [[ -z "$(find -P . -type f -links +1 -print -quit)" ]]
+          [[ -f FILES.sha256 && "$(sha256sum FILES.sha256 | cut -d ' ' -f1)" == "$expected" ]]
+          [[ "$(stat -c %s FILES.sha256)" -le 16384 ]]
+          while read -r hash path; do
+            [[ "$hash" =~ ^[a-f0-9]{64}$ && "$path" =~ ^[A-Za-z0-9_./-]+$ && "$path" != /* && "$path" != *..* ]]
+          done < FILES.sha256
+          diff -q <({ cut -c67- FILES.sha256; printf "FILES.sha256\n"; } | LC_ALL=C sort) \
+            <(find -P . -type f -printf "%P\n" | LC_ALL=C sort)
+          sha256sum --check --strict --quiet FILES.sha256
+          printf "AP_RUNNER_SHA256=%s\n" "$expected" >> "$GITHUB_ENV"
+          project=$(jq -er --arg e "$AP_SLOT" '.targets[$e].project_ref | select(test("^[a-z]{20}$"))' "$AP_SETTINGS")
+          printf "AP_PROJECT_HOST=%s.supabase.co:443\n" "$project" >> "$GITHUB_ENV"
+      - name: Install the pinned runtime without deployment credentials
+        run: |
+          printf "DENO_DIR=%s/portable-deno\n" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          export DENO_DIR="$RUNNER_TEMP/portable-deno"
+          bash "$RUNNER/install-tools.sh" deno
+          "$RUNNER_TEMP/hace-i3-5/bin/deno" install --frozen --entrypoint --config "$RUNNER/deno.json" "$RUNNER/scripts/entry.ts"
+      - name: Require the authorized caller and adopted runner
+        run: |
+          deno run --cached-only --frozen --no-prompt --config "$RUNNER/deno.json" \
+            --allow-env="AP_MODE,AP_PRIVATE,AP_ENVIRONMENT,AP_SLOT,AP_WORKFLOW_REPO,AP_WORKFLOW_PATH,AP_WORKFLOW_SHA,AP_RUNNER_SHA256,AP_SETTINGS,GITHUB_REPOSITORY_ID,GITHUB_REPOSITORY,GITHUB_EVENT_NAME,GITHUB_REF,GITHUB_WORKFLOW_REF,GITHUB_WORKFLOW_SHA,GITHUB_RUN_ATTEMPT,GITHUB_ACTOR_ID,GITHUB_ACTOR,GITHUB_TRIGGERING_ACTOR,GITHUB_SHA,GITHUB_RUN_ID,GITHUB_EVENT_PATH,RUNNER_TEMP,GITHUB_OUTPUT" \
+            --allow-read="$AP_SETTINGS" \
+            "$RUNNER/scripts/entry.ts" authorize
+      - name: Install the pinned Supabase CLI
+        if: ${{ github.event.inputs.operation == 'deploy' }}
+        id: cli
+        run: bash "$RUNNER/install-tools.sh" supabase
+      - name: Read GitHub evidence and stage approved files
+        id: source
+        env:
+          AP_GITHUB_READ: ${{ secrets.source_read }}
+        run: |
+          deno run --cached-only --frozen --no-prompt --config "$RUNNER/deno.json" \
+            --allow-env="AP_MODE,AP_PRIVATE,AP_ENVIRONMENT,AP_SLOT,AP_WORKFLOW_REPO,AP_WORKFLOW_PATH,AP_WORKFLOW_SHA,AP_RUNNER_SHA256,AP_SETTINGS,GITHUB_REPOSITORY_ID,GITHUB_REPOSITORY,GITHUB_EVENT_NAME,GITHUB_REF,GITHUB_WORKFLOW_REF,GITHUB_WORKFLOW_SHA,GITHUB_RUN_ATTEMPT,GITHUB_ACTOR_ID,GITHUB_ACTOR,GITHUB_TRIGGERING_ACTOR,GITHUB_SHA,GITHUB_RUN_ID,GITHUB_EVENT_PATH,RUNNER_TEMP,GITHUB_OUTPUT,AP_GITHUB_READ" \
+            --allow-read="$AP_SETTINGS,$GITHUB_EVENT_PATH,$RUNNER_TEMP/hace-i3-5/package" \
+            --allow-write="$GITHUB_OUTPUT,$RUNNER_TEMP/hace-i3-5/package" \
+            --allow-net="api.github.com:443" \
+            "$RUNNER/scripts/entry.ts" prepare
+      - name: Compare the previous version
+        id: previous
+        if: ${{ github.event.inputs.operation == 'deploy' }}
+        env:
+          AP_PLAN: ${{ steps.source.outputs.plan }}
+          AP_STAMP: ${{ steps.source.outputs.stamp }}
+          AP_SUPABASE_READ: ${{ secrets.supabase_read }}
+        run: |
+          deno run --cached-only --frozen --no-prompt --config "$RUNNER/deno.json" \
+            --allow-env="AP_MODE,AP_PRIVATE,AP_ENVIRONMENT,AP_SLOT,AP_WORKFLOW_REPO,AP_WORKFLOW_PATH,AP_WORKFLOW_SHA,AP_RUNNER_SHA256,AP_SETTINGS,GITHUB_REPOSITORY_ID,GITHUB_REPOSITORY,GITHUB_EVENT_NAME,GITHUB_REF,GITHUB_WORKFLOW_REF,GITHUB_WORKFLOW_SHA,GITHUB_RUN_ATTEMPT,GITHUB_ACTOR_ID,GITHUB_ACTOR,GITHUB_TRIGGERING_ACTOR,GITHUB_SHA,GITHUB_RUN_ID,GITHUB_EVENT_PATH,RUNNER_TEMP,GITHUB_OUTPUT,AP_PLAN,AP_STAMP,AP_SUPABASE_READ" \
+            --allow-read="$AP_SETTINGS,$GITHUB_EVENT_PATH" \
+            --allow-write="$GITHUB_OUTPUT" \
+            --allow-net="api.supabase.com:443" \
+            "$RUNNER/scripts/entry.ts" preflight
+      - name: Submit one approved deployment
+        id: deploy
+        if: ${{ github.event.inputs.operation == 'deploy' }}
+        env:
+          AP_PLAN: ${{ steps.source.outputs.plan }}
+          AP_STAMP: ${{ steps.source.outputs.stamp }}
+          AP_PREVIOUS: ${{ steps.previous.outputs.previous }}
+          AP_CLI_VERSION: ${{ steps.cli.outputs.cli_version }}
+          AP_SUPABASE_WRITE: ${{ secrets.supabase_write }}
+        run: |
+          deno run --cached-only --frozen --no-prompt --config "$RUNNER/deno.json" \
+            --allow-env="AP_MODE,AP_PRIVATE,AP_ENVIRONMENT,AP_SLOT,AP_WORKFLOW_REPO,AP_WORKFLOW_PATH,AP_WORKFLOW_SHA,AP_RUNNER_SHA256,AP_SETTINGS,GITHUB_REPOSITORY_ID,GITHUB_REPOSITORY,GITHUB_EVENT_NAME,GITHUB_REF,GITHUB_WORKFLOW_REF,GITHUB_WORKFLOW_SHA,GITHUB_RUN_ATTEMPT,GITHUB_ACTOR_ID,GITHUB_ACTOR,GITHUB_TRIGGERING_ACTOR,GITHUB_SHA,GITHUB_RUN_ID,GITHUB_EVENT_PATH,RUNNER_TEMP,GITHUB_OUTPUT,AP_PLAN,AP_STAMP,AP_PREVIOUS,AP_CLI_VERSION,AP_SUPABASE_WRITE" \
+            --allow-read="$AP_SETTINGS,$GITHUB_EVENT_PATH,$RUNNER_TEMP/hace-i3-5/package" \
+            --allow-write="$GITHUB_OUTPUT" \
+            --allow-run="$RUNNER_TEMP/hace-i3-5/bin/supabase" \
+            "$RUNNER/scripts/entry.ts" deploy
+  readback:
+    needs: prepare
+    if: ${{ always() && !cancelled() && needs.prepare.outputs.stamp != '' && (github.event.inputs.operation == 'verify' || needs.prepare.outputs.attempted == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Check out the approved caller revision
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          path: caller
+          persist-credentials: false
+      - name: Check out the reusable workflow revision
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: executor
+          persist-credentials: false
+      - name: Verify the revisions and complete runner package
+        env:
+          AP_WORKFLOW_REPO: ${{ job.workflow_repository }}
+          AP_WORKFLOW_PATH: ${{ job.workflow_file_path }}
+          AP_WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          [[ "$(git -C caller rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$AP_WORKFLOW_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$(git -C executor rev-parse HEAD)" == "$AP_WORKFLOW_SHA" ]]
+          [[ "$AP_WORKFLOW_REPO" =~ ^[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}$ ]]
+          [[ "$AP_WORKFLOW_PATH" == ".github/workflows/aplus.yml" ]]
+          printf "AP_WORKFLOW_REPO=%s\nAP_WORKFLOW_PATH=%s\nAP_WORKFLOW_SHA=%s\n" "$AP_WORKFLOW_REPO" "$AP_WORKFLOW_PATH" "$AP_WORKFLOW_SHA" >> "$GITHUB_ENV"
+          [[ -f "$AP_SETTINGS" && ! -L "$AP_SETTINGS" && ! -L "$RUNNER" ]]
+          [[ "$(stat -c %s "$AP_SETTINGS")" -le 8192 ]]
+          expected=$(jq -er '.runner_sha256 | select(test("^[0-9a-f]{64}$"))' "$AP_SETTINGS")
+          cd "$RUNNER"
+          [[ -z "$(find -P . ! -type d ! -type f -print -quit)" ]]
+          [[ -z "$(find -P . -type f -links +1 -print -quit)" ]]
+          [[ -f FILES.sha256 && "$(sha256sum FILES.sha256 | cut -d ' ' -f1)" == "$expected" ]]
+          [[ "$(stat -c %s FILES.sha256)" -le 16384 ]]
+          while read -r hash path; do
+            [[ "$hash" =~ ^[a-f0-9]{64}$ && "$path" =~ ^[A-Za-z0-9_./-]+$ && "$path" != /* && "$path" != *..* ]]
+          done < FILES.sha256
+          diff -q <({ cut -c67- FILES.sha256; printf "FILES.sha256\n"; } | LC_ALL=C sort) \
+            <(find -P . -type f -printf "%P\n" | LC_ALL=C sort)
+          sha256sum --check --strict --quiet FILES.sha256
+          printf "AP_RUNNER_SHA256=%s\n" "$expected" >> "$GITHUB_ENV"
+          project=$(jq -er --arg e "$AP_SLOT" '.targets[$e].project_ref | select(test("^[a-z]{20}$"))' "$AP_SETTINGS")
+          printf "AP_PROJECT_HOST=%s.supabase.co:443\n" "$project" >> "$GITHUB_ENV"
+      - name: Install the pinned runtime without deployment credentials
+        run: |
+          printf "DENO_DIR=%s/portable-deno\n" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          export DENO_DIR="$RUNNER_TEMP/portable-deno"
+          bash "$RUNNER/install-tools.sh" deno
+          "$RUNNER_TEMP/hace-i3-5/bin/deno" install --frozen --entrypoint --config "$RUNNER/deno.json" "$RUNNER/scripts/entry.ts"
+      - name: Require the authorized caller and adopted runner
+        run: |
+          deno run --cached-only --frozen --no-prompt --config "$RUNNER/deno.json" \
+            --allow-env="AP_MODE,AP_PRIVATE,AP_ENVIRONMENT,AP_SLOT,AP_WORKFLOW_REPO,AP_WORKFLOW_PATH,AP_WORKFLOW_SHA,AP_RUNNER_SHA256,AP_SETTINGS,GITHUB_REPOSITORY_ID,GITHUB_REPOSITORY,GITHUB_EVENT_NAME,GITHUB_REF,GITHUB_WORKFLOW_REF,GITHUB_WORKFLOW_SHA,GITHUB_RUN_ATTEMPT,GITHUB_ACTOR_ID,GITHUB_ACTOR,GITHUB_TRIGGERING_ACTOR,GITHUB_SHA,GITHUB_RUN_ID,GITHUB_EVENT_PATH,RUNNER_TEMP,GITHUB_OUTPUT" \
+            --allow-read="$AP_SETTINGS" \
+            "$RUNNER/scripts/entry.ts" authorize
+      - name: Independently read source, version and anonymous protection
+        env:
+          AP_PLAN: ${{ needs.prepare.outputs.plan }}
+          AP_STAMP: ${{ needs.prepare.outputs.stamp }}
+          AP_DEPLOYED_STAMP: ${{ needs.prepare.result == 'success' && needs.prepare.outputs.deployed_stamp || '' }}
+          AP_SUPABASE_READ: ${{ secrets.supabase_read }}
+        run: |
+          deno run --cached-only --frozen --no-prompt --config "$RUNNER/deno.json" \
+            --allow-env="AP_MODE,AP_PRIVATE,AP_ENVIRONMENT,AP_SLOT,AP_WORKFLOW_REPO,AP_WORKFLOW_PATH,AP_WORKFLOW_SHA,AP_RUNNER_SHA256,AP_SETTINGS,GITHUB_REPOSITORY_ID,GITHUB_REPOSITORY,GITHUB_EVENT_NAME,GITHUB_REF,GITHUB_WORKFLOW_REF,GITHUB_WORKFLOW_SHA,GITHUB_RUN_ATTEMPT,GITHUB_ACTOR_ID,GITHUB_ACTOR,GITHUB_TRIGGERING_ACTOR,GITHUB_SHA,GITHUB_RUN_ID,GITHUB_EVENT_PATH,RUNNER_TEMP,GITHUB_OUTPUT,AP_PLAN,AP_STAMP,AP_DEPLOYED_STAMP,AP_SUPABASE_READ" \
+            --allow-read="$AP_SETTINGS,$GITHUB_EVENT_PATH" \
+            --allow-net="api.supabase.com:443,$AP_PROJECT_HOST" \
+            "$RUNNER/scripts/entry.ts" readback

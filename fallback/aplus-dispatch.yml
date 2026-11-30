@@ -1,0 +1,74 @@
+name: Request one Supabase deployment or readback
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [verify, deploy]
+        required: true
+      environment:
+        type: choice
+        options: [test, use]
+        required: true
+      candidate_sha:
+        type: string
+        required: true
+      base_sha:
+        type: string
+        required: true
+      pull_number:
+        type: string
+        required: true
+      ci_run:
+        type: string
+        required: true
+      ci_job:
+        type: string
+        required: true
+      ci_attempt:
+        type: string
+        required: true
+      previous:
+        description: Existing Function-ID:version:artifact or absent for deploy
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: aplus-single-deployment
+  cancel-in-progress: false
+jobs:
+  verify_test:
+    if: ${{ github.event.repository.private && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.inputs.operation == 'verify' && github.event.inputs.environment == 'test' }}
+    uses: ./.github/workflows/aplus.yml
+    with:
+      slot: test
+    secrets:
+      source_read: ${{ secrets.AP_GITHUB_READ }}
+      supabase_read: ${{ secrets.AP_SUPABASE_TEST_READ }}
+  deploy_test:
+    if: ${{ github.event.repository.private && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.inputs.operation == 'deploy' && github.event.inputs.environment == 'test' }}
+    uses: ./.github/workflows/aplus.yml
+    with:
+      slot: test
+    secrets:
+      source_read: ${{ secrets.AP_GITHUB_READ }}
+      supabase_read: ${{ secrets.AP_SUPABASE_TEST_READ }}
+      supabase_write: ${{ secrets.AP_SUPABASE_TEST_WRITE }}
+  verify_use:
+    if: ${{ github.event.repository.private && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.inputs.operation == 'verify' && github.event.inputs.environment == 'use' }}
+    uses: ./.github/workflows/aplus.yml
+    with:
+      slot: use
+    secrets:
+      source_read: ${{ secrets.AP_GITHUB_READ }}
+      supabase_read: ${{ secrets.AP_SUPABASE_USE_READ }}
+  deploy_use:
+    if: ${{ github.event.repository.private && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.inputs.operation == 'deploy' && github.event.inputs.environment == 'use' }}
+    uses: ./.github/workflows/aplus.yml
+    with:
+      slot: use
+    secrets:
+      source_read: ${{ secrets.AP_GITHUB_READ }}
+      supabase_read: ${{ secrets.AP_SUPABASE_USE_READ }}
+      supabase_write: ${{ secrets.AP_SUPABASE_USE_WRITE }}

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "caller": {
+    "name": "example-owner/deployment-example",
+    "id": "1001"
+  },
+  "operator_id": "1002",
+  "source": {
+    "name": "example-owner/application-example",
+    "id": "1003"
+  },
+  "targets": {
+    "test": {
+      "project_ref": "abcdefghijklmnopqrst",
+      "slug": "example-test"
+    },
+    "use": {
+      "project_ref": "abcdefghijklmnopqrst",
+      "slug": "example-use"
+    },
+    "source_slug": "example",
+    "feature_file": "message.feature.ts",
+    "management_commit": "1111111111111111111111111111111111111111"
+  },
+  "candidate_prefix": "review/",
+  "ci": {
+    "workflow_id": "1004",
+    "workflow_blob": "2222222222222222222222222222222222222222",
+    "workflows_tree": "3333333333333333333333333333333333333333"
+  },
+  "runner_sha256": "d45bca9494aab70bc60ba35ec8737ebd0375198dd25fa6dda5661c28cefea3aa"
+}

@@ -1,0 +1,29 @@
+HACE Deployment Runner License v1.0
+Copyright © 2026 K-Innovation Lab
+All rights reserved.
+
+発効条件：権利者が本ライセンス付きの版を正式に公開または提供した時点で、本ライセンスは当該版について発効する。
+
+1. 対象：本ライセンスが付された共通配備実行プログラム、Workflow、導入ツール、付属文書・設定雛形およびこれらの複製物・改変物（以下「本ソフトウェア」）に適用する。K-Innovation Labは開発者の活動名称であり、法人格を表示するものではない。新HACE本体、第三者の著作物、利用者独自のアプリケーション・データには本ライセンスを適用しない。
+2. 許諾：権利者は、適法に本ソフトウェアを取得した者に、本条件を遵守する限り、非独占的、無償、地域・期間の制限なく、本ソフトウェアを利用、実行、複製、保存および改変する権利を許諾する。個人・法人の自己のアプリケーションの開発・配備・運用保守、特定顧客のための受託開発・納品・運用保守、およびこれらのアプリケーションの商用利用・販売を含む。新HACEの利用、契約、接続を条件としない。適法に取得した版について、提供終了または後のライセンス変更のみを理由に許諾を取り消さない。
+3. 限定提供：前条の目的に必要な範囲で、自己の管理環境、組織内の担当者、受託者、対象アプリケーションの納品先または正当な運用承継者に本ソフトウェアの複製物・改変物を提供できる。受領者による利用も本条件に従う。対象アプリケーションや受託作業の対価を受け取ることを制限しない。
+4. 制限：権利者の別途書面による許諾なく、本ソフトウェアそれ自体またはその派生物の販売、有償ライセンス、一般向け再配布、あるいは不特定の第三者に提供する汎用アプリケーション開発・配備支援サービスの機能としての組込み・再提供をしてはならない。第2条・第3条で許諾した特定アプリの開発・納品・保守、他のツールとの併用、および本ソフトウェアを複製・改変しない独自実装を禁止するものではない。GitHubのサービス規約が認めるサービス内での閲覧・使用・Forkその他の権利、および適用法令が認める権利を制限しない。
+5. 表示：許諾された複製・改変物に本著作権表示、本ライセンス全文、該当する第三者通知を保持する。改変物を公式版と誤認させてはならない。本ライセンスは商標使用や公式認定を許諾しない。第三者コンポーネントにはそれぞれのライセンスが適用される。
+6. 提供条件：本ソフトウェアは現状有姿で提供され、継続提供、更新、サポート、完全性または特定目的への適合性を保証しない。ただし、適用法令により排除・制限できない保証、責任または利用者の権利を排除・制限しない。
+7. 終了：重大な違反について権利者から通知を受け、通知後の合理的な期間内に是正しない場合、当該違反者の許諾を終了できる。適法な他の受領者の許諾および利用者の独自アプリケーション・データの権利には影響しない。
+8. 言語・分類：日本語版を正本とし、英訳は参考とする（適用法令に反しない範囲）。本ソフトウェアは制限付きソース公開（source available）であり、OSI認定オープンソースを称しない。
+
+English reference translation
+
+HACE Deployment Runner License v1.0 — Copyright © 2026 K-Innovation Lab. All rights reserved.
+
+Effective condition. This license takes effect for a version when the rights holder officially publishes or provides that version with this license.
+
+1. Scope. This license applies to the deployment runner, workflows, adoption tools, accompanying documentation and configuration examples bearing this license, and their copies and modifications (the Software). K-Innovation Lab is the developer's working name, not a representation of incorporation. The New HACE core, third-party works, and independently developed user applications and data are excluded.
+2. Grant. Subject to compliance with these terms, lawful recipients receive a nonexclusive, royalty-free, worldwide, perpetual permission to use, execute, copy, retain and modify the Software. This includes individuals' and organizations' own application development, deployment, operation and maintenance, commissioned development, delivery and maintenance of particular customer applications, and commercial use and sale of those applications. No New HACE subscription, use or connection is required. Discontinuation of distribution or a subsequent license change alone will not revoke permission for a lawfully acquired version.
+3. Limited sharing. Copies and modifications may be provided within the recipient's controlled environments and to necessary personnel, contractors, recipients of the particular application and lawful successors to its operation, to the extent necessary for the permitted purposes. Recipients remain subject to these terms. Fees for application sales or commissioned work are not prohibited.
+4. Restrictions. Without separate written permission from the rights holder, do not sell, license for a fee or generally redistribute the Software itself or its derivatives, or incorporate or reoffer it as a feature of a general-purpose application development or deployment support service offered to the public or an unspecified range of third parties. Permitted development, delivery and maintenance of particular applications, use alongside other tools and independent implementations that do not copy or modify the Software are not prohibited. This license does not restrict rights granted by GitHub's terms to view, use or fork content within its service, or rights under applicable law.
+5. Notices. Retain the copyright notice, full license and applicable third-party notices in permitted copies and modifications. Do not misrepresent modifications as official versions. No trademark or endorsement permission is granted. Third-party components remain subject to their own licenses.
+6. Provision. The Software is provided as is, without guarantees of continued availability, updates, support, completeness or fitness for a particular purpose. Nothing excludes or limits guarantees, liabilities or user rights that cannot be excluded or limited under applicable law.
+7. Termination. The rights holder may terminate the permission of a recipient who materially breaches these terms and fails to cure within a reasonable time after notice. This does not affect permissions of other lawful recipients or rights to independently developed user applications and data.
+8. Language and classification. The Japanese text governs, subject to applicable law; this English translation is for reference. The Software is source available, not represented as OSI-approved open source.
